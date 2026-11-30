@@ -7,6 +7,14 @@ on:
   workflow_dispatch:
   schedule:
     - cron: "10 2 * * *"
+
+permissions:
+  contents: write   # update.py 需要提交并创建 release
+
+concurrency:
+  group: update-acl
+  cancel-in-progress: false
+
 jobs:
   build:
     runs-on: ubuntu-latest

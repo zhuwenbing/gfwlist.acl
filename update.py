@@ -34,7 +34,10 @@ def download() -> List[str]:
 
     return base64.b64decode(
         subprocess.run(
-            ["curl", DOWNLOAD_URL], encoding="utf-8", stdout=subprocess.PIPE, check=True
+            ["curl", "-fsSL", "--max-time", "60", "--retry", "3", DOWNLOAD_URL],
+            encoding="utf-8",
+            stdout=subprocess.PIPE,
+            check=True,
         ).stdout
     ).decode("utf-8")
 
@@ -103,20 +106,28 @@ def main():
     subprocess.run(["git", "commit", "-m", "Update acl files [skip ci]"], check=True)
     subprocess.run(["git", "push"], check=True)
 
-    note = now.strftime("%Y.%m.%d") + "\n\n```diff\n" + diff + "\n```"
-    subprocess.run(
-        [
-            "gh",
-            "release",
-            "create",
-            now.strftime("%Y.%m.%d"),
-            *filenames,
-            "-F",
-            "-",
-        ],
-        check=True,
-        input=note.encode("utf-8"),
+    tag = now.strftime("%Y.%m.%d")
+    note = tag + "\n\n```diff\n" + diff + "\n```"
+    # 同一天重复更新时复用已有 release，避免 tag 冲突导致任务失败
+    exists = (
+        subprocess.run(
+            ["gh", "release", "view", tag],
+            stdout=subprocess.DEVNULL,
+            stderr=subprocess.DEVNULL,
+        ).returncode
+        == 0
     )
+    if exists:
+        subprocess.run(
+            ["gh", "release", "upload", tag, *filenames, "--clobber"],
+            check=True,
+        )
+    else:
+        subprocess.run(
+            ["gh", "release", "create", tag, *filenames, "-F", "-"],
+            check=True,
+            input=note.encode("utf-8"),
+        )
 
 
 if __name__ == "__main__":
